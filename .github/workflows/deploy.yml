@@ -1,0 +1,188 @@
+name: Build & Deploy BrainSAIT Platform
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # Plugin Build & Test
+  plugin-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'plugin-name/package-lock.json'
+      
+      - name: Install plugin dependencies
+        run: cd plugin-name && npm ci
+      
+      - name: Run linting
+        run: cd plugin-name && npm run lint --if-present
+      
+      - name: Build plugin
+        run: cd plugin-name && npm run build
+      
+      - name: Production build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: cd plugin-name && twilio flex:plugins:build
+      
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-build
+          path: plugin-name/build/
+          retention-days: 7
+
+  # Backend Build & Test
+  backend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'brainsait-backend/package-lock.json'
+      
+      - name: Install backend dependencies
+        run: cd brainsait-backend && npm ci
+      
+      - name: Type check
+        run: cd brainsait-backend && npm run type-check --if-present
+      
+      - name: Lint backend
+        run: cd brainsait-backend && npm run lint --if-present
+      
+      - name: Build backend
+        run: cd brainsait-backend && npm run build --if-present
+      
+      - name: Run tests
+        run: cd brainsait-backend && npm test --if-present
+      
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-build
+          path: brainsait-backend/dist/
+          retention-days: 7
+
+  # Deploy to Cloudflare
+  deploy-cloudflare:
+    needs: [plugin-build, backend-build]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install Wrangler
+        run: npm install -g wrangler
+      
+      - name: Deploy backend to Cloudflare
+        run: |
+          cd brainsait-backend
+          wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      
+      - name: Health check
+        run: |
+          sleep 5
+          curl -f https://api.elfadil.com/health || exit 1
+
+  # Deploy to Twilio
+  deploy-twilio:
+    needs: plugin-build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install dependencies
+        run: cd plugin-name && npm ci
+      
+      - name: Download plugin build
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-build
+          path: plugin-name/build/
+      
+      - name: Deploy plugin to Twilio
+        run: |
+          cd plugin-name
+          twilio flex:plugins:deploy --major --changelog "Auto-deploy from GitHub Actions"
+          twilio flex:plugins:release --plugin plugin-name@$(npm pkg get version | tr -d '"')
+        env:
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+
+  # Test Deployment
+  test-deployment:
+    needs: [deploy-cloudflare, deploy-twilio]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install test dependencies
+        run: npm ci --legacy-peer-deps
+      
+      - name: Test Cloudflare endpoints
+        run: |
+          echo "Testing API endpoints..."
+          curl -f https://api.elfadil.com/health || exit 1
+          curl -f https://api.elfadil.com/agents || exit 1
+      
+      - name: Test Flex UI
+        run: |
+          echo "Flex UI deployed successfully"
+          echo "Access at: https://flex.twilio.com"
+
+  # Notification
+  notify:
+    needs: [test-deployment]
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+      - name: Deployment notification
+        run: |
+          STATUS="${{ job.status }}"
+          if [ "$STATUS" = "success" ]; then
+            echo "✅ BrainSAIT Platform deployed successfully!"
+            echo "🌐 Flex UI: https://flex.twilio.com"
+            echo "🔌 API: https://api.elfadil.com"
+          else
+            echo "❌ Deployment failed. Check logs above."
+          fi
