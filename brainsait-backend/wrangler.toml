@@ -1,0 +1,28 @@
+name = "brainsait-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-16"
+compatibility_flags = ["nodejs_compat"]
+
+# KV Namespaces
+kv_namespaces = [
+  { binding = "METRICS_STORE", id = "ff25d3ced3c84f138817c47ad5fff9ae", preview_id = "ff25d3ced3c84f138817c47ad5fff9ae" },
+  { binding = "AGENT_CACHE", id = "e7d169e775b04b3e842aac71f2becfca", preview_id = "e7d169e775b04b3e842aac71f2becfca" },
+  { binding = "CONFIG_STORE", id = "9503c6ef49a2447f9f3f65f8d0ce5bbf", preview_id = "9503c6ef49a2447f9f3f65f8d0ce5bbf" }
+]
+
+# R2 Bucket
+r2_buckets = [
+  { binding = "FILES_BUCKET", bucket_name = "brainsait-files" }
+]
+
+# D1 Database
+d1_databases = [
+  { binding = "DB", database_name = "brainsait-metrics", database_id = "7b66d89d-7846-4c75-b7f5-5ffd2ea62629" }
+]
+
+# Environments
+[env.production]
+vars = { ENVIRONMENT = "production" }
+
+[env.staging]
+vars = { ENVIRONMENT = "staging" }

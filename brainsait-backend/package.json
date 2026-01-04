@@ -1,0 +1,41 @@
+{
+  "name": "brainsait-api",
+  "version": "2.0.0",
+  "description": "BrainSAIT Backend - Cognitive Analytics API (Cloudflare Workers)",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:prod": "wrangler deploy --env production",
+    "build": "tsc",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "lint": "eslint src --ext .ts",
+    "type-check": "tsc --noEmit",
+    "db:init": "wrangler d1 execute brainsait-metrics --file ./src/schema.sql",
+    "db:query": "wrangler d1 execute brainsait-metrics",
+    "kv:list": "wrangler kv:key list --namespace-id ff25d3ced3c84f138817c47ad5fff9ae",
+    "logs": "wrangler tail",
+    "status": "echo 'Backend: https://brainsait-api.brainsait-fadil.workers.dev/health'",
+    "validate": "npm run type-check && npm run lint"
+  },
+  "dependencies": {
+    "itty-router": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "@cloudflare/workers-types": "^4.20231218.1",
+    "eslint": "^8.0.0",
+    "jest": "^29.0.0",
+    "typescript": "^5.0.0",
+    "wrangler": "^4.54.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
+  }
+}
